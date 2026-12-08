@@ -1,0 +1,346 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{mathtools}
+\usepackage{amsthm}
+\usepackage{newtxtext}
+\usepackage[vvarbb]{newtxmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{positioning}
+\usetikzlibrary{calc}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.10}
+
+\definecolor{figBlue}{HTML}{0055B3}
+\definecolor{figAmber}{HTML}{B82514}
+\definecolor{figTeal}{HTML}{006B38}
+\definecolor{figNavy}{HTML}{003366}
+\definecolor{fillBlue}{HTML}{D9EAF9}
+\definecolor{fillAmber}{HTML}{FADBD2}
+\definecolor{fillTeal}{HTML}{D4EFE0}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+
+\newcommand{\YDK}{\textsf{YDK26}}
+\newcommand{\SCPQPUF}{\textsf{SC-PQPUF}}
+\newcommand{\PUF}{\mathsf{PUF}}
+\newcommand{\FEGen}{\mathsf{FE.Gen}}
+\newcommand{\FERep}{\mathsf{FE.Rep}}
+\newcommand{\Encap}{\mathsf{Encap}}
+\newcommand{\Decap}{\mathsf{Decap}}
+\newcommand{\HKDF}{\mathsf{HKDF}}
+\newcommand{\HMAC}{\mathsf{HMAC}}
+\newcommand{\AEAD}{\mathsf{AEAD}}
+
+\begin{document}
+
+\title{Split-KEM Post-Quantum PUF Key Agreement via Unbound-Encapsulation Cryptanalysis and Same-Challenge Repair}
+
+\author{Hao~Xu,~\IEEEmembership{Member,~IEEE}%
+\thanks{\textbf{Preliminary Working Draft (December 2026, not yet peer-reviewed).} H.~Xu is with the College of Electronic and Information Engineering, Tongji University, Shanghai, China (electronic mail \texttt{hxu@tongji.edu.cn}). \textbf{Disclaimer and Rights Statement.} This preliminary manuscript reports independent non-commercial academic research provided strictly ``AS IS'' without warranty of any kind. All external schemes analyzed in this preliminary manuscript remain the exclusive intellectual property and credit of their respective original authors. Companion preliminary verification artifacts are archived at \url{https://github.com/Tongji708A/verified-sc-pqpuf}.}}
+
+\maketitle
+
+\begin{abstract}
+Unmanned aerial vehicle networks require post-quantum key agreement that binds identity to silicon physical unclonable functions without storing cloneable keys. A recent framework by Yadav, Dixit and Kasbekar combines ephemeral Kyber encapsulation, dynamic challenge scrambling, fuzzy extractors and one-way registry commitments. This paper analyzes unbound post-quantum physical unclonable authentication and constructs a repaired split-encapsulation protocol named \SCPQPUF{}. First, unauthenticated ephemeral encapsulation and plaintext response hashes in peer-to-peer mode permit zero-credential drone impersonation with unit probability. Active key substitution likewise compromises both peer session keys and refutes the published real-or-random security bound. Second, unauthenticated ground-station responses leak the lifetime enrollment challenge in one query, linking refreshed pseudonyms and desynchronizing counters permanently. Third, evaluating single-challenge fuzzy extractors on XOR-scrambled inputs induces fifty-percent bit flips that collapse honest secret reproduction. Erasing ground-station secrets further leaves commitment verification uncomputable, while unbound symbolic decapsulation invalidates the published ProVerif model. To eliminate all five failures, \SCPQPUF{} keeps challenges chip-internal and reconstructs long-term module-lattice keys in volatile memory via Bose--Chaudhuri--Hocquenghem syndrome decoding. Stateless triple-encapsulation envelopes and public-key fingerprint certificates restore anonymity, availability and peer revocation. Native C11 benchmarks and twenty-eight Lean~4 theorems confirm complete attack resistance and sub-millisecond handshakes across one thousand drones.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Internet of drones, module-lattice key encapsulation, physical unclonable functions, protocol cryptanalysis.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  scale=0.95, every node/.style={transform shape},
+  font=\footnotesize,
+  box/.style={draw=figNavy, rounded corners=3pt, thick, align=center, minimum height=0.88cm, inner sep=4.5pt},
+  arr/.style={-{Stealth[length=2.3mm]}, thick}
+]
+\node[font=\footnotesize\bfseries, text=figAmber] at (-4.4, 2.38) {(a) Unbound Ephemeral KEM and Scrambled FE Collapse in Baseline YDK26};
+
+\node[box, fill=fillAmber, minimum width=3.45cm] (unbpk) at (-6.25, 1.2) {Unauthenticated $\mathsf{pk}_i^{\mathrm{ep}}$\\No GS or PUF Key Binding};
+\node[box, fill=fillAmber, minimum width=3.25cm] (dcsfe) at (-2.3, 1.2) {XOR-Scrambled $C'_i \ne \mathit{Ch}_i$\\$50\%$ Inter-Challenge Bit Flips};
+
+\node[box, fill=fillAmber, minimum width=3.45cm] (mitmd2d) at (-6.25, -0.48) {D2D MitM \& GS Spoofing\\$1$-Query $\mathit{Ch}_i$ Leak \& Desync\\Plaintext $H_i$ Forges Peer Auth};
+\node[box, fill=fillAmber, minimum width=3.35cm] (deadlock) at (-2.3, -0.48) {Honest Completeness Collapse\\$\FERep$ Capacity Exceeded\\GS Lacks $s_i$ \& Chip Access};
+
+\draw[arr, figAmber] (unbpk.south) -- node[left, font=\scriptsize] {Substituted $\mathsf{pk}_{\mathcal{A}}$} (mitmd2d.north);
+\draw[arr, figAmber] (dcsfe.south) -- node[right, font=\scriptsize] {$\mathrm{wt}_H \approx 128$} (deadlock.north);
+\draw[arr, figNavy] (unbpk.south east) -- (deadlock.north west);
+
+\node[font=\footnotesize\bfseries, text=figBlue] at (4.4, 2.38) {(b) Chip-Internal Same-Challenge FE and Triple-KEM Binding in SC-PQPUF};
+
+\node[box, fill=fillBlue, minimum width=3.5cm] (ramkem) at (2.45, 1.2) {Chip-Internal $\PUF_i(\mathit{Ch}_i)$\\BCH Syndrome RAM $\mathsf{sk}_i$};
+\node[box, fill=fillTeal, minimum width=3.45cm] (tripkem) at (6.3, 1.2) {Stateless Triple-KEM Envelope\\Epoch Cert \& $\mathsf{H}(\mathsf{pk}_r)$ Filter};
+
+\node[box, fill=fillBlue, minimum width=7.35cm] (scok) at (4.38, -0.48) {Mutual Post-Quantum Authentication, Stateless Anonymity and Zero Desync\\$100\%$ Noisy-Silicon Completeness With $0$~Wireless Challenge Bits};
+
+\draw[arr, figBlue] (ramkem.east) -- (tripkem.west);
+\draw[arr, figBlue] (ramkem.south) -- node[left, font=\scriptsize] {Zero Stored $\mathsf{sk}_i$} (scok.north west);
+\draw[arr, figTeal] (tripkem.south) -- node[right, font=\scriptsize] {Disjunctive $K_{\mathrm{ms}}$} (scok.north east);
+\end{tikzpicture}
+\caption{Architectural contrast between (a) baseline \YDK{}, where unbound ephemeral keys and cross-challenge fuzzy extraction cause security and completeness breakdowns, and (b) proposed \SCPQPUF{}, where chip-internal syndrome reconstruction drives stateless triple-KEM authentication.}
+\label{fig:arch_puf}
+\end{figure*}
+
+Internet-of-Drones (IoD) deployments operate over hostile wireless links where unmanned aerial vehicles (UAVs) face both packet interception and physical capture~\cite{suh2007puf,lounis2023d2d,tanveer2024paf}. Classical elliptic-curve handshakes succumb to quantum adversaries, whereas software-only post-quantum keys stored in non-volatile flash can be cloned upon drone capture. Silicon physical unclonable functions (PUFs)~\cite{gassend2002silicon} paired with fuzzy extractors~\cite{dodis2008fuzzy} and module-lattice key encapsulation (ML-KEM / Kyber)~\cite{bos2018kyber,nist2024fips203} aim to unite quantum resistance with hardware-rooted identity.
+
+Traditional PUF protocols store large challenge--response pair (CRP) tables at the ground station (GS) or send raw challenges that enable machine-learning modeling~\cite{ruhrmair2010modeling,nguyen2019interpose}. Yadav and co-authors~\cite{yadav2026quantum} recently proposed a post-quantum PUF key-agreement scheme (\YDK{}). Their design targets anonymity, anti-modeling protection, peer-to-peer drone authentication and capture safety. \YDK{} stores only a one-way commitment $\mathit{Com}_i = H(\mathit{ID}_i \| \mathsf{pk}_i \| s_i)$ at the GS, refreshes counter-based pseudonyms $\mathit{PID}_i^{(t)}$ and masks challenges via Dynamic Challenge Scrambling (DCS) using ephemeral Kyber secrets.
+
+Whether ephemeral KEM keys and XOR-scrambled PUF challenges can authenticate drones without binding long-term keys or exceeding fuzzy-extractor capacity requires rigorous verification. Decoupling ephemeral encapsulation from long-term credentials while evaluating single-challenge helper data across distinct challenges breaks both security and completeness. Accordingly, the three contributions of this preliminary work are summarized below.
+\begin{itemize}
+\item First, a protocol and coding-theoretic cryptanalysis falsifies five core security and functionality claims in \YDK{}~\cite{yadav2026quantum}. In drone-to-drone (D2D) mode, unauthenticated ephemeral keys and plaintext response hashes let external attackers impersonate any drone with probability $1$. Active public-key substitution compromises both peer session keys and refutes Theorem~1 of~\cite{yadav2026quantum} with real-or-random advantage $1$. In Drone--GS mode, unauthenticated encapsulation responses leak the lifetime enrollment challenge $\mathit{Ch}_i$ in one query, linking refreshed pseudonyms and permanently desynchronizing counters.
+\item Second, a formal completeness and symbolic-model audit reveals why both honest execution and the published ProVerif proof in~\cite{yadav2026quantum} fail. Feeding $\PUF_i(\mathit{Ch}_i \oplus \mathit{Mask}_i)$ into helper data enrolled at $\mathit{Ch}_i$ flips half of all response bits, exceeding any valid bounded-distance fuzzy-extractor radius. Erasing $s_i$ at the GS simultaneously leaves commitment and response verification uncomputable without the drone chip. Moreover, Listing~2 of~\cite{yadav2026quantum} declares a public deterministic shared-secret constructor and an unbound secret-key decapsulation equation while secretly passing $s_i$ and $\PUF$ oracle access to the GS process.
+\item Third, a Split-KEM Authenticated Post-Quantum PUF protocol (\SCPQPUF{}) is constructed using the same ML-KEM-512, SHA-256 and ML-DSA-44~\cite{nist2024fips204} primitives. Twenty-eight zero-\texttt{sorry} Lean~4.31.0 theorems~\cite{moura2021lean4,mathlib2020,xu2026verified_sc_pqpuf} mechanize all five falsifications alongside the repaired reductions. \SCPQPUF{} keeps $\mathit{Ch}_i$ chip-internal, reconstructs $(\mathsf{pk}_i, \mathsf{sk}_i)$ transiently in RAM via concatenated $\mathrm{BCH}(15,7,5)$ syndrome decoding and authenticates sessions through stateless triple-KEM envelopes~\cite{giacon2018kem,schwabe2020kemtls} and public-key fingerprint certificates. Native C11 experiments confirm $1{,}000/1{,}000$ noisy-PUF completeness, $0/1{,}000$ adversarial wins, lower persistent storage and $0.62$~ms handshakes.
+\end{itemize}
+
+Section~\ref{sec:baseline} reviews the system model and baseline \YDK{} flows. Section~\ref{sec:cryptanalysis} establishes the five protocol, coding-theoretic and ProVerif falsifications. Section~\ref{sec:construction} specifies \SCPQPUF{} and proves completeness and disjunctive triple-KEM security. Section~\ref{sec:evaluation} reports native C11 benchmarks and Lean~4 verification metrics, while Section~\ref{sec:conclusion} concludes the paper.
+
+\section{System Model and Baseline Protocol Review}
+\label{sec:baseline}
+
+Consider a ground station $\mathrm{GS}$ managing enrolled drones $\mathcal{D} = \{D_1, \dots, D_N\}$ over an untrusted wireless channel. A Dolev--Yao adversary $\mathcal{A}$~\cite{dolev1983security} controls all wireless transmissions. Adversary $\mathcal{A}$ intercepts, injects, modifies and replays packets under the Bellare--Rogaway Real-or-Random (RoR) model~\cite{bellare1993entity,canetti2001analysis} and may read flash memory of captured nodes. Each drone $D_i$ embeds an unclonable silicon mapping $\PUF_i : \{0,1\}^{128} \to \{0,1\}^{256}$. Repeated reads at one challenge exhibit intra-chip thermal bit-error rate (BER) $p_{\mathrm{intra}} \le 3\%$. Distinct challenges $C \ne C'$ yield independent outputs with expected fractional Hamming distance $\mu_{\mathrm{inter}} = 0.50$.
+
+\subsection{Baseline Enrollment and Handshake Equations}
+\label{subsec:ydk_flows}
+
+During \YDK{} enrollment~\cite{yadav2026quantum}, $\mathrm{GS}$ assigns identity $\mathit{ID}_i$ and challenge $\mathit{Ch}_i \in \{0,1\}^{128}$. Drone $D_i$ evaluates $\mathit{Res}_i = \PUF_i(\mathit{Ch}_i)$, runs $(s_i, w_i) \leftarrow \FEGen(\mathit{Res}_i)$, generates $(\mathsf{pk}_i, \mathsf{sk}_i)$ and sends $\mathit{Com}_i = H(\mathit{ID}_i \| \mathsf{pk}_i \| s_i)$ to $\mathrm{GS}$. Section~IV-B of~\cite{yadav2026quantum} stipulates that $\mathrm{GS}$ stores only $(\mathit{ID}_i, \mathsf{pk}_i, \mathit{Com}_i)$ and erases $s_i$, $\mathit{Ch}_i$ and $\mathit{Res}_i$, while $D_i$ stores $\{\mathit{Ch}_i, w_i, \mathsf{pk}_{\mathrm{GS}}, \mathit{CC}_i = 0\}$ and erases $s_i$.
+
+In Drone--GS authentication, $D_i$ computes $\mathit{PID}_i^{(t)} = H(\mathit{ID}_i \| \mathit{CC}_i \| \text{``PID''})$, generates ephemeral Kyber-512 keys $(\mathsf{pk}_i^{\mathrm{ep}}, \mathsf{sk}_i^{\mathrm{ep}})$ and transmits $\{\mathit{PID}_i^{(t)}, \mathsf{pk}_i^{\mathrm{ep}}\}$. $\mathrm{GS}$ encapsulates $(K_{\mathrm{sess}}, c_{\mathrm{GS}}) \leftarrow \Encap(\mathsf{pk}_i^{\mathrm{ep}})$ and returns $\{c_{\mathrm{GS}}, N_{\mathrm{GS}}\}$. Drone $D_i$ decapsulates $K_{\mathrm{sess}}$, derives $\mathit{Mask}_i = H(\HKDF(K_{\mathrm{sess}}, \text{``DCS''}) \| N_{\mathrm{GS}})$ and scrambles its challenge via~\eqref{eq:ydk_dcs} below.
+\begin{equation}
+\label{eq:ydk_dcs}
+C'_i = \mathit{Ch}_i \oplus \mathit{Mask}_i, \quad
+R'_i = \PUF_i(C'_i), \quad
+s_i = \FERep(R'_i, w_i).
+\end{equation}
+Drone $D_i$ sends $\{C'_i, \mathit{Proof}_i\}$ with $\mathit{Proof}_i = H(R'_i \| K_{\mathrm{sess}} \| N_{\mathrm{GS}} \| \mathit{PID}_i^{(t)})$, receives an acknowledgment encrypted under $\HKDF(K_{\mathrm{sess}}, \text{``ACK''})$ (Listing~4 of~\cite{yadav2026quantum}) and increments $\mathit{CC}_i \leftarrow \mathit{CC}_i + 1$.
+
+In D2D authentication (Section~IV-D of~\cite{yadav2026quantum}), initiator $D_i$ sends $\{\mathit{PID}_i^{(t)}, \mathsf{pk}_i^{\mathrm{ep}}\}$ to $D_j$. Responder $D_j$ encapsulates $(K_{\mathrm{sess}}, c_j) \leftarrow \Encap(\mathsf{pk}_i^{\mathrm{ep}})$ and returns $\{\mathit{PID}_j^{(t)}, c_j, C'_j, N_j, \mathit{Proof}_j\}$ with $\mathit{Proof}_j = H(K_{\mathrm{sess}} \| \mathit{PID}_i^{(t)} \| \mathit{PID}_j^{(t)} \| N_j)$. Initiator $D_i$ recovers $\mathit{Ch}_j$, computes $H_i = H(\PUF_i(\mathit{Ch}_j))$ and transmits $\{H_i, \mathit{Proof}_i\}$ where $\mathit{Proof}_i = H(H_i \| K_{\mathrm{sess}} \| \mathit{PID}_i^{(t)} \| N_j)$. Responder $D_j$ checks $\mathit{Proof}_i$, returns $\{H_j, \mathit{Proof}'_j\}$ and both derive $K_{ij} = \HKDF(K_{\mathrm{sess}} \| H_i \| H_j \| \mathit{PID}_i^{(t)} \| \mathit{PID}_j^{(t)} \| \text{``FINAL''})$.
+
+\section{Cryptanalysis of Baseline Protocol and Proofs}
+\label{sec:cryptanalysis}
+
+\begin{table}[!t]
+\centering
+\caption{Protocol, Coding-Theoretic and Symbolic Verification Breakdowns Identified in \YDK{}~\cite{yadav2026quantum}}
+\label{tab:ydk_breaks}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ID & Target Phase / Proof & Violated Property & Rate \\
+\midrule
+\textsf{ATK-1} & Sec.~IV-D D2D \& Thm.~1 & Zero-cred forge \& MitM RoR key & $1.000$ \\
+\textsf{ATK-2} & Sec.~IV-C \& Listing~4 & $\mathit{Ch}_i$ leak, link \& $\mathit{CC}_i$ desync & $1.000$ \\
+\textsf{ATK-3} & Eq.~\eqref{eq:ydk_dcs} \& Sec.~IV-B & Cross-challenge FE \& GS state & $1.000$ \\
+\textsf{ATK-4} & Sec.~IV-E peer cache $\mathcal{R}_j$ & Revoked drone D2D exclusion & $1.000$ \\
+\textsf{ATK-5} & Sec.~V-C $\mathcal{G}_4$ \& Sec.~VI & Active KEM proof \& ProVerif & Soundness \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ydk_breaks} and Fig.~\ref{fig:arch_puf}(a) summarize five structural breakdowns in \YDK{}. Although \YDK{} allocates $6{,}400$~bits at $\mathrm{GS}$ for each drone's long-term key $\mathsf{pk}_i$, neither handshake ever uses $\mathsf{pk}_i$ or $\mathsf{sk}_i$.
+
+\subsection{D2D Key Hijacking and GS-Spoofing Desynchronization}
+\label{subsec:atk1_atk2}
+
+Messages~1 and~2 of the D2D handshake never bind $\mathsf{pk}_i^{\mathrm{ep}}$ or $c_j$ to enrolled credentials. Messages~3 and~4 also send $H_i$ and $H_j$ in plaintext, collapsing peer authentication and session-key secrecy.
+
+\begin{theorem}[Zero-Credential D2D Forgery and RoR Refutation]
+\label{thm:d2d_mitm}
+Against the D2D protocol of Section~IV-D in~\cite{yadav2026quantum}, an external adversary $\mathcal{A}$ holding zero PUF hardware and zero enrolled keys is accepted by any honest responder $D_j$ in three messages with probability $1$. Furthermore, an active man-in-the-middle adversary $\mathcal{A}$ substituting $\mathsf{pk}_{\mathcal{A}}^{\mathrm{ep}}$ in message~1 recovers the exact final session keys $K_{ij}$ of both honest peers with probability $1$, achieving $\mathsf{Adv}_{\mathcal{A}}^{\mathsf{AKE}} = 1$ and refuting Theorem~1 of~\cite{yadav2026quantum}.
+\end{theorem}
+
+\begin{proof}
+For external impersonation, $\mathcal{A}$ sends arbitrary $(\mathit{PID}_{\mathrm{fake}}, \mathsf{pk}_{\mathcal{A}}^{\mathrm{ep}})$, decapsulates $K_{\mathrm{sess}} = \Decap(c_j, \mathsf{sk}_{\mathcal{A}}^{\mathrm{ep}})$, chooses arbitrary $H_{\mathrm{fake}} \in \{0,1\}^{256}$ and returns $\{H_{\mathrm{fake}}, H(H_{\mathrm{fake}} \| K_{\mathrm{sess}} \| \mathit{PID}_{\mathrm{fake}} \| N_j)\}$. Responder $D_j$ recomputes the identical hash from plaintext $H_{\mathrm{fake}}$ and accepts with certainty. For active hijacking between honest $D_i$ and $D_j$, $\mathcal{A}$ replaces $\mathsf{pk}_i^{\mathrm{ep}}$ with $\mathsf{pk}_{\mathcal{A}}^{\mathrm{ep}}$ toward $D_j$, decapsulates $K_{\mathrm{sess}}^{(B)}$, recovers $\mathit{Ch}_j$ from $C'_j$ and encapsulates fresh $(K_{\mathrm{sess}}^{(A)}, c_{\mathcal{A}})$ toward $D_i$. Observing plaintext $H_i$ in message~3 and plaintext $H_j$ in message~4, $\mathcal{A}$ re-tags both hashes under $K_{\mathrm{sess}}^{(B)}$ and $K_{\mathrm{sess}}^{(A)}$ and computes $K_{ij}^{(A)}$ and $K_{ij}^{(B)}$ identically, distinguishing real from random keys with advantage $|2 \cdot 1 - 1| = 1$.
+\end{proof}
+
+Step~4 of Section~IV-D in~\cite{yadav2026quantum} also instructs $D_j$ to evaluate $\PUF_j(\mathit{Ch}_i)$ and hash $N_i$, neither of which appears in messages~1 through~3. Furthermore, peer revocation (\textsf{ATK-4}) stores $(\mathit{ID}_r, \mathit{Com}_r)$ in $\mathcal{R}_j$, whereas D2D packets carry only unlinkable $\mathit{PID}_r^{(t)}$ and unverified $H_r$. Any revoked drone $D_r$ therefore passes D2D checks with probability $1$.
+
+\begin{proposition}[Single-Query Challenge Leak and Counter DoS]
+\label{prop:gs_spoof}
+In the Drone--GS protocol of Section~IV-C and Listing~4 in~\cite{yadav2026quantum}, an active adversary $\mathcal{A}$ without $\mathsf{sk}_{\mathrm{GS}}$ recovers $D_i$'s lifetime challenge $\mathit{Ch}_i$ in one query, links arbitrary refreshed sessions $\mathit{PID}_i^{(t_1)} \ne \mathit{PID}_i^{(t_2)}$ with probability $1$ and permanently desynchronizes $\mathit{CC}_i$ from $\mathrm{GS}$.
+\end{proposition}
+
+\begin{proof}
+Message~2 $\{c_{\mathrm{GS}}, N_{\mathrm{GS}}\}$ carries zero signature or MAC from $\mathrm{GS}$. Intercepting $\{\mathit{PID}_i^{(t)}, \mathsf{pk}_i^{\mathrm{ep}}\}$, $\mathcal{A}$ computes $(K_{\mathrm{sess}}^*, c_{\mathrm{GS}}^*) \leftarrow \Encap(\mathsf{pk}_i^{\mathrm{ep}})$ and sends $\{c_{\mathrm{GS}}^*, N_{\mathrm{GS}}^*\}$ to $D_i$. Drone $D_i$ replies with $C'_i = \mathit{Ch}_i \oplus \mathit{Mask}_i^*$, yielding $\mathit{Ch}_i = C'_i \oplus H(\HKDF(K_{\mathrm{sess}}^*, \text{``DCS''}) \| N_{\mathrm{GS}}^*)$ immediately. Repeating this probe extracts the invariant $\mathit{Ch}_i$ across sessions regardless of $\mathit{CC}_i$. Finally, Listing~4 derives $\mathit{ackKey} = \HKDF(K_{\mathrm{sess}}^*, \text{``ACK''})$ without $s_i$ or $\mathsf{sk}_{\mathrm{GS}}$, letting $\mathcal{A}$ forge message~4 so $D_i$ increments $\mathit{CC}_i$ while $\mathrm{GS}$ retains its old counter.
+\end{proof}
+
+\subsection{Completeness Collapse and Unsound ProVerif Abstractions}
+\label{subsec:atk3_atk5}
+
+Even without an adversary, honest Drone--GS execution fails mathematically at Steps~4 and~5 (\textsf{ATK-3}).
+
+\begin{theorem}[Cross-Challenge FE Collapse and GS State Deadlock]
+\label{thm:fe_collapse}
+Let $\PUF_i : \{0,1\}^{128} \to \{0,1\}^{256}$ satisfy inter-challenge independence ($\mu_{\mathrm{inter}} = 1/2$) and let $(\FEGen, \FERep)$ be any binary bounded-distance fuzzy extractor of positive secret rate ($4t < 256$, so $t \le 63$). For any non-zero mask $\mathit{Mask}_i \ne 0^{128}$ in~\eqref{eq:ydk_dcs}, $\Pr[\FERep(\PUF_i(\mathit{Ch}_i \oplus \mathit{Mask}_i), w_i) = s_i] \le \sum_{j=0}^{63} \binom{256}{j} 2^{-256} < 1.6 \times 10^{-15}$. Moreover, no deterministic function of the $\mathrm{GS}$ registry tuple $(\mathit{ID}_i, \mathsf{pk}_i, \mathit{Com}_i)$ can verify $\mathit{Proof}_i = H(R'_i \| K_{\mathrm{sess}} \| N_{\mathrm{GS}} \| \mathit{PID}_i^{(t)})$.
+\end{theorem}
+
+\begin{proof}
+Since $C'_i = \mathit{Ch}_i \oplus \mathit{Mask}_i \ne \mathit{Ch}_i$, $\mathrm{wt}_H(R'_i \oplus \mathit{Res}_i) \sim \mathrm{Binomial}(256, 1/2)$. Any syndrome decoder correcting up to $t \le 63$ bit errors outputs a coset leader of weight at most $63$, which cannot equal $R'_i \oplus \mathit{Res}_i$ whenever $\mathrm{wt}_H(R'_i \oplus \mathit{Res}_i) \ge 64$. Summing the lower binomial tail up to $63$ yields $1.56 \times 10^{-15}$. At $\mathrm{GS}$, $\mathit{Com}_i$ depends only on $s_i$ derived at $\mathit{Ch}_i$, whereas $R'_i = \PUF_i(C'_i)$ is independent of $s_i$ and uncomputable without physical access to $\PUF_i$.
+\end{proof}
+
+Finally, Game~$\mathcal{G}_4$ in Section~V-C of~\cite{yadav2026quantum} replaces $(c_{\mathrm{GS}}, K_{\mathrm{sess}})$ with random strings under Decision-MLWE during active \textsf{Send} queries. That step fails whenever $\mathcal{A}$ substitutes $\mathsf{pk}_i^{\mathrm{ep}}$ or $c_{\mathrm{GS}}$ actively (\textsf{ATK-5}). Meanwhile, the ProVerif model in Listings~2 through~6 of~\cite{yadav2026quantum} contains four fatal specification defects. First, Listing~2 declares \texttt{KyberShared} as a public deterministic constructor over \texttt{epk}. Its rewrite equation leaves \texttt{esk} unbound to \texttt{epk}, letting any secret key decapsulate any ciphertext. Second, Query~Q2 tests attacker knowledge over the universal public \texttt{bitstring} sort. Query~Q3 embeds invalid syntax \texttt{new kemPubKey} inside \texttt{inj-event}. Third, Listing~5 line~1661 logs \texttt{Ksess} inside \texttt{GSCompletesAuth} whereas Listing~4 line~1622 logs \texttt{SK} inside \texttt{DroneCompletesAuth}. That event-key mismatch falsifies Query~Q4 on every run. Fourth, Listing~5 passes \texttt{siStored} to \texttt{GS} and calls private \texttt{PUF} inside \texttt{GS}, contradicting the zero-secret registry of Section~IV-B.
+
+\section{The Split-KEM SC-PQPUF Protocol}
+\label{sec:construction}
+
+To repair all five failures without adding hardware assumptions, \SCPQPUF{} eliminates wireless challenge transmission and counter-based pseudonyms altogether. As shown in Fig.~\ref{fig:arch_puf}(b), \SCPQPUF{} reads $\PUF_i$ strictly at $\mathit{Ch}_i$. It reconstructs $\mathsf{sk}_i$ transiently in RAM and binds sessions via a stateless triple-KEM combiner.
+
+\subsection{Enrollment and Stateless Triple-KEM Construction}
+\label{subsec:sc_spec}
+
+Ground station $\mathrm{GS}$ generates long-term ML-KEM-512 keys $(\mathsf{pk}_{\mathrm{GS}}^{\mathrm{kem}}, \mathsf{sk}_{\mathrm{GS}}^{\mathrm{kem}})$~\cite{nist2024fips203} and ML-DSA-44 signing keys $(\mathsf{pk}_{\mathrm{GS}}^{\mathrm{sig}}, \mathsf{sk}_{\mathrm{GS}}^{\mathrm{sig}})$~\cite{nist2024fips204}. For $256$-bit PUF outputs, \SCPQPUF{} splits bits $0$ through $254$ into seventeen $15$-bit blocks. Binary $\mathrm{BCH}(15, 7, d_{\min}=5)$ with generator $g(x) = x^8 + x^7 + x^6 + x^4 + 1$ corrects up to two errors per block ($34$ bit flips total).
+
+During offline enrollment of $D_i$, $\mathrm{GS}$ assigns $\mathit{ID}_i \in \{0,1\}^{256}$ and internal challenge $\mathit{Ch}_i \in \{0,1\}^{128}$. Drone $D_i$ reads $\mathit{Res}_i = \PUF_i(\mathit{Ch}_i)$, computes $136$-bit syndrome helper $w_i$ (padded to $256$~bits) and extracts $s_i = \HKDF(\mathit{Res}_i, \text{``FE-SEC''})$. From seed $z_i = \HKDF(s_i, \text{``LT-KEM''})$, $D_i$ runs deterministic $\mathsf{ML\text{-}KEM.KeyGen}(z_i) \to (\mathsf{pk}_i, \mathsf{sk}_i)$, sends $\mathsf{pk}_i$ to $\mathrm{GS}$ and immediately erases $(\mathit{Res}_i, s_i, z_i, \mathsf{sk}_i)$ from RAM. $\mathrm{GS}$ stores only public entry $(\mathit{ID}_i, \mathsf{pk}_i, \mathit{ep}_i)$ and issues epoch credential $\mathsf{Cert}_i^{(\mathit{ep})} = (\mathit{ep}, \mathit{VID}_i^{(\mathit{ep})}, \mathsf{pk}_i, \sigma_{\mathrm{GS},i}^{(\mathit{ep})})$ signed under $\mathsf{sk}_{\mathrm{GS}}^{\mathrm{sig}}$. Drone flash retains $\{\mathit{Ch}_i, w_i, \mathsf{pk}_{\mathrm{GS}}^{\mathrm{kem}}, \mathsf{pk}_{\mathrm{GS}}^{\mathrm{sig}}\}$ with zero stored secret key and zero counter bits.
+
+Stateless Drone--GS mutual authentication executes in three messages ($1.5$ round trips) as follows.
+\begin{enumerate}
+\item \emph{Anonymous KEM Envelope ($D_i \to \mathrm{GS}$).} Sample ephemeral $(\mathsf{pk}_i^{\mathrm{ep}}, \mathsf{sk}_i^{\mathrm{ep}}) \leftarrow \mathsf{ML\text{-}KEM.KeyGen}()$ and encapsulate $(K_0, c_0) \leftarrow \Encap(\mathsf{pk}_{\mathrm{GS}}^{\mathrm{kem}})$. Derive $K_{\mathrm{env}} = \HKDF(K_0, \text{``HID''})$ and sample $N_i \xleftarrow{\$} \{0,1\}^{128}$. Encrypt $\mathit{Env}_i = \AEAD_{K_{\mathrm{env}}}(\mathit{ID}_i \| N_i)$ bound to $H(\mathsf{pk}_i^{\mathrm{ep}})$ and transmit $\{c_0, \mathsf{pk}_i^{\mathrm{ep}}, \mathit{Env}_i\}$.
+\item \emph{Dual Encapsulation and GS Proof ($\mathrm{GS} \to D_i$).} Decapsulate $K_0 = \Decap(c_0, \mathsf{sk}_{\mathrm{GS}}^{\mathrm{kem}})$, open $\mathit{Env}_i$ to recover $(\mathit{ID}_i, N_i)$ and abort if $\mathit{ID}_i$ is revoked or unregistered. Retrieve enrolled $\mathsf{pk}_i$, encapsulate $(K_1, c_{\mathrm{ep}}) \leftarrow \Encap(\mathsf{pk}_i^{\mathrm{ep}})$ alongside $(K_2, c_{\mathrm{lt}}) \leftarrow \Encap(\mathsf{pk}_i)$ and sample $N_{\mathrm{GS}} \xleftarrow{\$} \{0,1\}^{128}$. Derive master secret and confirmation tag via~\eqref{eq:sc_triple_ms} below and transmit $\{c_{\mathrm{ep}}, c_{\mathrm{lt}}, N_{\mathrm{GS}}, \tau_{\mathrm{GS}}\}$.
+\begin{equation}
+\label{eq:sc_triple_ms}
+\begin{aligned}
+K_{\mathrm{ms}} &= \HKDF\bigl(K_0 \| K_1 \| K_2 \| N_i \| N_{\mathrm{GS}}, \text{``TRIPLE-MS''}\bigr) \\
+\tau_{\mathrm{GS}} &= \HMAC_{K_{\mathrm{ms}}}\bigl(\text{``GS-CNF''} \| N_i \| N_{\mathrm{GS}}\bigr)
+\end{aligned}
+\end{equation}
+\item \emph{On-Demand PUF Key Reconstruction ($D_i \to \mathrm{GS}$).} Evaluate $3$-sample majority-voted $\widetilde{\mathit{Res}}_i \leftarrow \PUF_i(\mathit{Ch}_i)$ internally, decode $s_i = \FERep(\widetilde{\mathit{Res}}_i, w_i)$ via $\mathrm{BCH}(15,7,5)$ syndromes and regenerate $\mathsf{sk}_i$ in RAM. Decapsulate $K_1 = \Decap(c_{\mathrm{ep}}, \mathsf{sk}_i^{\mathrm{ep}})$ and $K_2 = \Decap(c_{\mathrm{lt}}, \mathsf{sk}_i)$, zeroize $(s_i, \mathsf{sk}_i, \mathsf{sk}_i^{\mathrm{ep}})$ immediately and verify $\tau_{\mathrm{GS}}$ via~\eqref{eq:sc_triple_ms}. Derive $SK_{is} = \HKDF(K_{\mathrm{ms}}, \text{``SK''})$ and return $\tau_i = \HMAC_{K_{\mathrm{ms}}}(\text{``DR-CNF''} \| N_{\mathrm{GS}} \| N_i)$, which $\mathrm{GS}$ verifies before accepting $SK_{is}$.
+\end{enumerate}
+
+For offline D2D authentication, $D_i$ and $D_j$ first form an ephemeral ML-KEM-512 tunnel $(K_{\mathrm{ep}}, c_{\mathrm{ep}})$. That tunnel encrypts $\mathsf{Cert}_i^{(\mathit{ep})}$ and $\mathsf{Cert}_j^{(\mathit{ep})}$ against passive wireless observers. Each peer verifies $\mathsf{ML\text{-}DSA.Verify}_{\mathsf{pk}_{\mathrm{GS}}^{\mathrm{sig}}}(\mathsf{Cert}) = 1$ for current epoch $\mathit{ep}$ and checks public-key fingerprint $H(\mathsf{pk}_{\mathrm{peer}}) \notin \mathcal{R}_{\mathrm{fp}}$, where revocation broadcasts distribute $32$-byte fingerprints $H(\mathsf{pk}_r)$. Both peers then encapsulate $(K_{j \to i}, c_{j \to i}) \leftarrow \Encap(\mathsf{pk}_i)$ and $(K_{i \to j}, c_{i \to j}) \leftarrow \Encap(\mathsf{pk}_j)$ to each other's PUF-reconstructed ML-KEM-512 public keys and derive $K_{ij} = \HKDF(K_{\mathrm{ep}} \| K_{j \to i} \| K_{i \to j}, \text{``D2D-SK''})$ with mutual HMAC confirmation.
+
+\subsection{Completeness and Disjunctive Security Analysis}
+\label{subsec:sc_proofs}
+
+Theorems~\ref{thm:sc_complete} and~\ref{thm:sc_security} prove noisy-silicon completeness and disjunctive triple-KEM security.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_puf_ake_eval.pdf}
+\caption{Native C11 evaluation at ML-KEM-512 ($q = 3{,}329, n = 256, k = 2$) under $2.4\%$ raw intra-chip PUF thermal BER showing (a) subsequent honest Drone--GS login availability after $m \in \{0, \dots, 32\}$ active wireless GS-spoof packets and (b) single-core handshake latency ($\pm 1$~SD over $50$ runs) across fleet sizes $N \in \{16, \dots, 1024\}$.}
+\label{fig:puf_eval}
+\end{figure*}
+
+\begin{theorem}[Noisy-Silicon Completeness and Stateless Availability]
+\label{thm:sc_complete}
+Under raw intra-chip PUF thermal error rate $p_{\mathrm{intra}} \le 0.024$ with $3$-sample temporal majority voting, \SCPQPUF{} reconstructs $s_i$ and $(\mathsf{pk}_i, \mathsf{sk}_i)$ with failure probability below $4 \times 10^{-5}$ per handshake and preserves $100\%$ availability after arbitrarily many dropped or spoofed wireless sessions.
+\end{theorem}
+
+\begin{proof}
+Three-sample majority voting reduces per-bit flip probability to $p_{\mathrm{eff}} = 3 p_{\mathrm{intra}}^2 (1 - p_{\mathrm{intra}}) + p_{\mathrm{intra}}^3 = 1.70 \times 10^{-3}$. Each $\mathrm{BCH}(15,7,5)$ block corrects up to two bit flips, failing with probability at most $\binom{15}{3} p_{\mathrm{eff}}^3 = 2.24 \times 10^{-6}$, so a union bound across $17$ blocks yields below $3.81 \times 10^{-5}$. Because message~1 carries stateless randomized $(c_0, \mathsf{pk}_i^{\mathrm{ep}}, \mathit{Env}_i)$ with zero mutable counter $\mathit{CC}_i$, prior aborted or spoofed packets leave future verification state unchanged.
+\end{proof}
+
+\begin{theorem}[Disjunctive Triple-KEM Security, Anonymity and Revocation]
+\label{thm:sc_security}
+Assume IND-CCA2 security of ML-KEM-512, EUF-CMA security of ML-DSA-44 and PUF min-entropy given $w_i$ in the random oracle model. Then \SCPQPUF{} achieves RoR session-key security, active outsider anonymity, forward secrecy, KCI resistance and D2D revocation soundness.
+\end{theorem}
+
+\begin{proof}
+In~\eqref{eq:sc_triple_ms}, random-oracle query $K_{\mathrm{ms}}$ remains uniform unless $\mathcal{A}$ recovers all three secrets $K_0$, $K_1$ and $K_2$~\cite{giacon2018kem}. First, against any attacker lacking $\mathsf{sk}_{\mathrm{GS}}^{\mathrm{kem}}$ (including captured drones), IND-CCA2 security of $c_0$ hides $K_0$, concealing $\mathit{ID}_i$ inside $\mathit{Env}_i$ against both eavesdroppers and active GS spoofers while rendering $\tau_{\mathrm{GS}}$ unforgeable. Second, against any attacker lacking live oracle access to $\PUF_i$ (even after stealing the entire $\mathrm{GS}$ registry and $D_i$'s flash $\{ \mathit{Ch}_i, w_i \}$), syndrome helper $w_i$ leaks at most $136$ of $255$ PUF bits, leaving $119$~bits of min-entropy in $s_i$~\cite{dodis2008fuzzy} so IND-CCA2 security of $c_{\mathrm{lt}}$ hides $K_2$. Third, after session completion and RAM erasure of $\mathsf{sk}_i^{\mathrm{ep}}$, IND-CCA2 security of $c_{\mathrm{ep}}$ hides $K_1$ even if both $\mathsf{sk}_{\mathrm{GS}}^{\mathrm{kem}}$ and $s_i$ are subsequently compromised, establishing forward secrecy and KCI resistance. In D2D mode, ML-DSA-44 unforgeability binds $\mathsf{pk}_{\mathrm{peer}}$ to an enrolled drone while $H(\mathsf{pk}_r) \in \mathcal{R}_{\mathrm{fp}}$ deterministically blocks every revoked public key regardless of refreshed $\mathit{VID}^{(\mathit{ep})}$.
+\end{proof}
+
+\section{Experimental and Formal Verification}
+\label{sec:evaluation}
+
+All experiments ran single-threaded C11 binaries (\texttt{clang~22.1.4 -O3}) on an AMD Ryzen Threadripper 7960X workstation (384~GB DDR5). Ref.~\cite{yadav2026quantum} estimated latency from literature tables without an executable implementation. By contrast, our C11 harness implements full ML-KEM-512 ($q = 3{,}329$, $n = 256$ and $k = 2$) with Fujisaki--Okamoto implicit-rejection decapsulation. It also includes FIPS~180-4 SHA-256, RFC~5869 HKDF, CTR-HMAC AEAD and algebraic $17 \times \mathrm{BCH}(15,7,5)$ syndrome extraction at $p_{\mathrm{intra}} = 2.4\%$.
+
+\subsection{Live C11 Cryptanalysis and Mechanized Lean~4 Audit}
+\label{subsec:eval_attacks}
+
+\begin{table}[!t]
+\centering
+\caption{Empirical Attack Win and Honest Completeness Rates Over $1{,}000$ Seeded C11 Trials ($2.4\%$ Raw PUF BER)}
+\label{tab:c11_trials}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Vector & Evaluated Event & \YDK{} & \SCPQPUF{} \\
+\midrule
+Honest-GS & End-to-end Drone--GS login & $0/1000$ & $1000/1000$ \\
+Honest-D2D & End-to-end D2D mutual key & N/A$^\dagger$ & $1000/1000$ \\
+\textsf{ATK-1a} & Zero-credential D2D forgery & $1000/1000$ & $0/1000$ \\
+\textsf{ATK-1b} & Active D2D MitM RoR key win & $1000/1000$ & $0/1000$ \\
+\textsf{ATK-2a} & $1$-query $\mathit{Ch}_i$ extraction \& link & $1000/1000$ & $0/1000$ \\
+\textsf{ATK-2b} & Forged ACK counter desync DoS & $1000/1000$ & $0/1000$ \\
+\textsf{ATK-4} & Revoked drone D2D bypass & $1000/1000$ & $0/1000$ \\
+\bottomrule
+\multicolumn{4}{@{}l@{}}{\scriptsize $^\dagger$Baseline D2D Step~4 references untransmitted $\mathit{Ch}_i$ and $N_i$.}
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Mechanized Zero-\texttt{sorry} Lean~4.31.0 Modules in \texttt{VerifiedSCPQPUF} (\texttt{mathlib v4.31.0}, Cold Compile $48.62$~s)}
+\label{tab:lean_sc}
+\scriptsize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}lcl@{}}
+\toprule
+Lean~4 Module & Thms & Mechanized Guarantees \\
+\midrule
+\texttt{D2DMitMAndPlaintextHash} & $7$ & D2D forge, MitM $\mathsf{Adv}=1$ \& rev bypass \\
+\texttt{UnauthenticatedGSSpoof} & $7$ & $1$-query $\mathit{Ch}_i$ leak, link \& $\mathit{CC}_i$ DoS \\
+\texttt{CrossChallengeFECollapse} & $7$ & FE radius bound, GS state \& ProVerif \\
+\texttt{SplitKEMAuthPUFRepair} & $7$ & Same-challenge FE \& triple-KEM PFS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[!t]
+\centering
+\caption{Persistent Storage, Wireless Challenge Exposure and Single-Core Native C11 Handshake Performance Across Enrolled Fleet Sizes}
+\label{tab:resource_perf}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Protocol / Fleet Configuration & Drone Flash (b) & GS Core / Drone (b) & Air $\mathit{Ch}_i$ Bits & GS Msgs & Drone--GS (ms) & D2D (ms) \\
+\midrule
+Baseline \YDK{}~\cite{yadav2026quantum} (table est.) & $15{,}776$ & $7{,}168$ & $128$ (XOR-masked) & $4$~msgs & $9.175^\ddagger$ (0\% complete) & $12.922^\ddagger$ (broken) \\
+Proposed \SCPQPUF{} ($N = 16$) & $15{,}232$ & $6{,}688$ & $0$ (chip-internal) & $3$~msgs & $0.622 \pm 0.006$ & $0.654 \pm 0.005$ \\
+Proposed \SCPQPUF{} ($N = 64$) & $15{,}232$ & $6{,}688$ & $0$ (chip-internal) & $3$~msgs & $0.623 \pm 0.010$ & $0.654 \pm 0.006$ \\
+Proposed \SCPQPUF{} ($N = 256$) & $15{,}232$ & $6{,}688$ & $0$ (chip-internal) & $3$~msgs & $0.622 \pm 0.006$ & $0.655 \pm 0.007$ \\
+Proposed \SCPQPUF{} ($N = 1024$) & $15{,}232$ & $6{,}688$ & $0$ (chip-internal) & $3$~msgs & $0.623 \pm 0.009$ & $0.654 \pm 0.006$ \\
+\bottomrule
+\multicolumn{7}{@{}l@{}}{\scriptsize $^\ddagger$Cortex-M4 literature sum reported in~\cite{yadav2026quantum} without an executable implementation.}
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:c11_trials} reports empirical outcomes across $1{,}000$ seeded trials per vector. On baseline \YDK{}, cross-challenge $\FERep(\PUF_i(\mathit{Ch}_i \oplus \mathit{Mask}_i), w_i)$ averaged $128.43$ flipped bits out of $256$ ($50.17\%$). Consequently, honest Drone--GS login succeeded in $0/1{,}000$ runs (\textsf{ATK-3a}). External zero-credential D2D forgery and active D2D MitM key recovery both succeeded in $1{,}000/1{,}000$ runs (\textsf{ATK-1}). Active GS spoofing extracted $\mathit{Ch}_i$ in one query and linked refreshed pseudonyms in $1{,}000/1{,}000$ runs (\textsf{ATK-2a}). Forging message-4 acknowledgments desynchronized $\mathit{CC}_i$ and blocked the next honest login in $1{,}000/1{,}000$ runs (\textsf{ATK-2b}). Revoked drones also bypassed $(\mathit{ID}_r, \mathit{Com}_r)$ peer caches in $1{,}000/1{,}000$ runs (\textsf{ATK-4}). By contrast, \SCPQPUF{} completed $1{,}000/1{,}000$ noisy-silicon Drone--GS and D2D handshakes and reduced all five attack vectors to $0/1{,}000$.
+
+Table~\ref{tab:lean_sc} summarizes our companion formalization~\cite{xu2026verified_sc_pqpuf} in Lean~4.31.0~\cite{moura2021lean4} over \texttt{mathlib v4.31.0}~\cite{mathlib2020}. All twenty-eight theorems compile cold with warnings treated as errors in $48.62$~s. Every proof depends only on standard foundational axioms (\texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}).
+
+\subsection{Availability, Storage and Handshake Latency}
+\label{subsec:eval_perf}
+
+Fig.~\ref{fig:puf_eval} and Table~\ref{tab:resource_perf} evaluate active-spoofing resilience, persistent memory footprint and single-core C11 latency. In Fig.~\ref{fig:puf_eval}(a), one spoofed message-4 packet ($m = 1$) drops \YDK{} pseudonym sync from $100\%$ to $0\%$ permanently. Stateless \SCPQPUF{} instead maintains $100.0\%$ login availability across $m \in \{0, \dots, 32\}$. Dropping stored blob $\mathit{Seal}_i$ and counter $\mathit{CC}_i$ cuts drone flash from $15{,}776$ to $15{,}232$~bits ($1{,}904$~bytes). Removing $\mathit{Com}_i$ and group-key duplication likewise lowers core per-drone GS storage from $7{,}168$ to $6{,}688$~bits. Dual encapsulation raises Drone--GS payload from $13{,}696$ to $25{,}984$~bits ($3.17$~KiB). In return, message rounds drop from four to three with $0$ wireless challenge bits exposed. Across fleets up to $N = 1{,}024$ drones in Fig.~\ref{fig:puf_eval}(b), \SCPQPUF{} completes full Drone--GS handshakes in $0.623 \pm 0.009$~ms and D2D handshakes in $0.654 \pm 0.006$~ms.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Unauthenticated ephemeral KEM keys paired with XOR-scrambled cross-challenge fuzzy extraction break security and completeness in post-quantum PUF key agreement. Five flaws in \YDK{} permitted zero-credential D2D forgery, active MitM key recovery refuting Theorem~1 and single-query challenge extraction. Those flaws also caused permanent counter desynchronization, cross-challenge decoding collapse and unsound ProVerif verification. To close all five gaps, \SCPQPUF{} kept PUF challenges chip-internal and reconstructed ML-KEM-512 secret keys transiently in RAM via $\mathrm{BCH}(15,7,5)$ syndromes. Stateless triple-KEM envelopes and public-key fingerprint certificates restored anonymity, availability and peer revocation. Native C11 benchmarks and twenty-eight zero-\texttt{sorry} Lean~4.31.0 theorems confirmed $1{,}000/1{,}000$ noisy-silicon completeness and $0/1{,}000$ adversarial wins. Experiments also verified lower flash storage and $0.62$~ms handshakes across $1{,}024$ UAVs. Future work will benchmark Cortex-M4 cycle counts with hardware SRAM PUF boards under temperature cycling.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,120 @@
+{
+  "machine": "AMD Ryzen Threadripper 7960X (24C/48T, 384 GB DDR5, Windows 11 Pro, clang 22.1.4 -O3 -std=c11, single-threaded)",
+  "kem_parameters": {
+    "scheme": "ML-KEM-512",
+    "n": 256,
+    "k": 2,
+    "q": 3329,
+    "puf_raw_ber": 0.024,
+    "fe_code": "17 x BCH(15,7,5)"
+  },
+  "cryptanalysis_ydk26": {
+    "trials": 1000,
+    "atk1a_zero_credential_d2d_win": 1000,
+    "atk1b_active_mitm_both_accept": 1000,
+    "atk1b_active_mitm_ror_key_recovery": 1000,
+    "atk2_single_query_ch_extracted": 1000,
+    "atk2_cross_session_anonymity_linked": 1000,
+    "atk2_forged_gs_ack_accepted": 1000,
+    "atk2_permanent_counter_desync_dos": 1000,
+    "atk3a_honest_cross_challenge_fe_success": 0,
+    "atk3a_mean_inter_challenge_hamming_dist": 128.43,
+    "atk4_revoked_drone_d2d_bypass": 1000
+  },
+  "defense_sc_pqpuf": {
+    "trials": 1000,
+    "honest_dgs_noisy_puf_completeness": 1000,
+    "honest_d2d_noisy_puf_completeness": 1000,
+    "atk1a_zero_credential_d2d_blocked": 1000,
+    "atk1b_active_mitm_d2d_blocked": 1000,
+    "atk2_gs_spoof_and_ch_leak_blocked": 1000,
+    "atk2_post_spoof_honest_availability": 1000,
+    "atk4_revoked_drone_d2d_blocked": 1000
+  },
+  "availability_under_spoofing": [
+    {
+      "spoof_packets": 0,
+      "ydk26_pid_sync_pct": 100,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 1,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 2,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 4,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 8,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 16,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    },
+    {
+      "spoof_packets": 32,
+      "ydk26_pid_sync_pct": 0,
+      "ydk26_end_to_end_pct": 0,
+      "sc_pqpuf_end_to_end_pct": 100.0
+    }
+  ],
+  "fleet_scaling": [
+    {
+      "fleet_N": 16,
+      "sc_dgs_mean_ms": 0.622,
+      "sc_dgs_sd_ms": 0.0062,
+      "sc_d2d_mean_ms": 0.6535,
+      "sc_d2d_sd_ms": 0.0051
+    },
+    {
+      "fleet_N": 64,
+      "sc_dgs_mean_ms": 0.6233,
+      "sc_dgs_sd_ms": 0.0102,
+      "sc_d2d_mean_ms": 0.6538,
+      "sc_d2d_sd_ms": 0.0058
+    },
+    {
+      "fleet_N": 256,
+      "sc_dgs_mean_ms": 0.6224,
+      "sc_dgs_sd_ms": 0.0056,
+      "sc_d2d_mean_ms": 0.6547,
+      "sc_d2d_sd_ms": 0.0067
+    },
+    {
+      "fleet_N": 1024,
+      "sc_dgs_mean_ms": 0.6225,
+      "sc_dgs_sd_ms": 0.009,
+      "sc_d2d_mean_ms": 0.6544,
+      "sc_d2d_sd_ms": 0.0063
+    }
+  ],
+  "resource_comparison": {
+    "ydk26_drone_storage_bits": 15776,
+    "sc_pqpuf_drone_storage_bits": 15232,
+    "ydk26_gs_core_per_drone_bits": 7168,
+    "sc_pqpuf_gs_core_per_drone_bits": 6688,
+    "ydk26_dgs_messages": 4,
+    "sc_pqpuf_dgs_messages": 3,
+    "ydk26_dgs_bits": 13696,
+    "sc_pqpuf_dgs_bits": 25984,
+    "ydk26_wireless_challenge_bits_exposed": 128,
+    "sc_pqpuf_wireless_challenge_bits_exposed": 0
+  }
+}
