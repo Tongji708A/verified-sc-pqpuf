@@ -1,5 +1,9 @@
 # Verified SC-PQPUF: Cryptanalysis of Unbound Kyber-PUF UAV Key Agreement (arXiv:2611.30107v1), Same-Challenge Split-KEM Repair & Lean 4 Formalization [Preliminary Work]
 
+> [!WARNING]
+> **Status: unreviewed preliminary analysis.** This work has not been peer reviewed, and the original authors have not yet been contacted. The findings, attack models, and benchmark figures may contain errors or overstatements; the C11 baselines are mostly our own reimplementation of the original scheme, and the Lean proofs cover simplified algebraic models, not the full protocol. Corrections from the original authors and the community are welcome via GitHub issues.
+
+
 [![Lean CI](https://github.com/Tongji708A/verified-sc-pqpuf/actions/workflows/lean_action_ci.yml/badge.svg?branch=main)](https://github.com/Tongji708A/verified-sc-pqpuf/actions/workflows/lean_action_ci.yml)
 
 > [!WARNING]
